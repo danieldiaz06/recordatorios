@@ -4,7 +4,7 @@
 
 <p align="center">Tareas con listas, subtareas, repeticiones y avisos, en iPhone y Windows.</p>
 
-<p align="center">Forma parte de mis apps (Calendario, Recordatorios, Notas, Música, Archivos, Dock, Reloj y Juegos): cada una es independiente, pero todas comparten estilo e iconos.</p>
+<p align="center">Forma parte de mis apps (Calendario, Recordatorios, Notas, Dock, Reloj y Juegos): cada una es independiente, pero todas comparten estilo e iconos.</p>
 
 <p align="center"><a href="README.md">Read in English</a></p>
 
