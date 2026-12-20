@@ -1,35 +1,68 @@
-<p align="center"><img src="apps/recordatorios/assets/icono_windows.png" width="112" alt="Recordatorios icon"></p>
+<p align="center"><img src="apps/recordatorios/assets/icono_windows.png" width="112" alt="Icono de Recordatorios"></p>
 
 <h1 align="center">Recordatorios</h1>
 
-<p align="center">Tasks with lists, subtasks, repeats and alerts, on iPhone and Windows.</p>
+<p align="center">Tareas con listas, subtareas, repeticiones y avisos, en iPhone y Windows.</p>
 
-<p align="center"><i>Recordatorios</i> is Spanish for reminders. Part of my app family (Calendario, Recordatorios, Notas, Dock, Reloj, Juegos): each app is independent, all share one style and icon design.</p>
+<p align="center">Forma parte de mis apps de productividad: <a href="https://github.com/danieldiaz06/calendario">Calendario</a> · <a href="https://github.com/danieldiaz06/recordatorios">Recordatorios</a> · <a href="https://github.com/danieldiaz06/notas">Notas</a>, que comparten cuenta y datos a través de su <a href="https://github.com/danieldiaz06/servidor">servidor</a>.</p>
 
-<p align="center"><a href="README.es.md">Leer en español</a></p>
+<p align="center"><a href="README.en.md">Read in English</a></p>
 
-![Recordatorios on Windows](docs/screenshots/recordatorios.png)
+![Recordatorios en Windows](docs/screenshots/recordatorios.png)
 
-It shares one account and its data with Calendario and Notas: it works
-offline and syncs with the [server](https://github.com/danieldiaz06/servidor) (Supabase) when online.
-The interface is in Spanish.
+Comparte cuenta y datos con Calendario y Notas: funciona sin conexión
+y se sincroniza con el servidor ([servidor](https://github.com/danieldiaz06/servidor), Supabase)
+cuando hay red.
 
-## Download
+## Descargar
 
-Every push to `main` builds the app on GitHub Actions and publishes the **"ultima"** release:
-`Recordatorios-Setup.exe` (Windows installer, per user, no admin rights) and `Recordatorios.ipa` (iPhone, install with Sideloadly).
+Cada push a `main` compila la app en GitHub Actions y publica la versión **"ultima"** en *Releases*:
+`Recordatorios-Setup.exe` (Windows) y `Recordatorios.ipa` (iPhone).
 
-## Use your data from Claude
+## Instalar en Windows
 
-The app can create an MCP connector link so an AI assistant can read and change your data on request.
-See the [server](https://github.com/danieldiaz06/servidor) for details.
+1. Descarga `Recordatorios-Setup.exe` y ábrelo. Si aparece SmartScreen, pulsa "Más información" → "Ejecutar de todas formas" (el instalador no está firmado).
+2. Se instala solo para tu usuario (no pide administrador) y crea la app en el menú Inicio; el icono del escritorio es opcional.
+3. Para actualizar, abre el instalador nuevo: sustituye la versión anterior y conserva tus datos.
+4. Para desinstalar: Configuración → Aplicaciones → Aplicaciones instaladas.
 
-## Development
+## Instalar en iPhone (con Sideloadly y un Apple ID gratuito)
 
-Flutter (stable), Riverpod, go_router, Drift and Supabase. `apps/recordatorios` holds the entry point, icon,
-widget and the iOS/Windows projects; `packages/` holds data, design and screens.
-Run `flutter analyze` and `flutter test` in each package. Full documentation (Spanish): [README.es.md](README.es.md).
+1. Instala Sideloadly (sideloadly.io) e iTunes de Apple (no la versión de la Microsoft Store) en el PC.
+2. Conecta el iPhone por cable y acepta "Confiar en este ordenador".
+3. Arrastra el `.ipa` a Sideloadly, escribe tu Apple ID y pulsa *Start*.
+4. En el iPhone: Ajustes → General → VPN y gestión de dispositivos → tu Apple ID → *Confiar*.
+5. En iOS 16 o posterior, activa Ajustes → Privacidad y seguridad → *Modo de desarrollador* y reinicia.
 
-## License
+Con un Apple ID gratuito la app caduca a los **7 días**: vuelve a pasarla con Sideloadly (los datos se conservan).
+
+## Primer uso
+
+Abre la app, pulsa "Crear una cuenta" y escribe tu email y una contraseña (mínimo 6 caracteres). Confirma el email con el enlace que te llega y entra con "Entrar". Usa la misma cuenta en Windows y en iPhone; una vez dentro, funciona también sin conexión.
+
+## Atajos (Windows)
+
+Ctrl+N nuevo · Ctrl+F buscar · Esc cerrar.
+
+## Alarmas
+
+En un recordatorio con hora o un evento con aviso, activa **"Sonar como alarma"**. En iPhone con iOS 26 suena como una alarma del Reloj aunque esté en silencio; en Windows la notificación se queda en pantalla y repite el sonido hasta pulsar "Parar".
+
+En Windows los avisos de los recordatorios los da **Calendario**, que se queda junto al reloj; así no llegan repetidos.
+
+## Usar tus datos desde Claude (u otra IA)
+
+Desde la app (icono del robot, junto a sincronizar) puedes crear un enlace de conector MCP para que tu
+asistente vea y cambie tus datos. Cómo funciona y cómo añadirlo: [servidor](https://github.com/danieldiaz06/servidor).
+
+## Desarrollo
+
+- Flutter estable, Riverpod, go_router, Drift, Supabase, flutter_local_notifications.
+- `apps/recordatorios`: el `main.dart`, el icono, el widget y las carpetas de iPhone y Windows.
+- `packages/`: datos (base de datos local y sincronización), diseño (tema y componentes) y pantallas.
+- `flutter analyze` y `flutter test` desde cada paquete; capturas con `CAPTURAS=1 flutter test --update-goldens` en `packages/pantallas`.
+- Los iconos salen del repo de diseño común (`diseno`).
+
+## Licencia
 
 [MIT](LICENSE)
