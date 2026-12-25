@@ -59,3 +59,11 @@ Name: "{autodesktop}\Recordatorios"; Filename: "{app}\Recordatorios.exe"; Tasks:
 ; Windows guarda los iconos en caché: así la barra de tareas y el escritorio enseñan el nuevo.
 Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden waituntilterminated skipifdoesntexist
 Filename: "{app}\Recordatorios.exe"; Description: "Abrir Recordatorios"; Flags: nowait postinstall skipifsilent
+; Actualización automática (/VERYSILENT /reabrir=...): vuelve a abrir la app.
+Filename: "{app}\Recordatorios.exe"; Parameters: "{param:reabrir}"; Flags: nowait; Check: Reabrir
+
+[Code]
+function Reabrir: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:reabrir}') <> '');
+end;

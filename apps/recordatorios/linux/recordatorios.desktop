@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Recordatorios
+Comment=Listas y recordatorios, con o sin conexión
+Exec=recordatorios
+Icon=com.misapps.recordatorios
+Categories=Office;ProjectManagement;
+StartupWMClass=com.misapps.recordatorios
+Terminal=false
