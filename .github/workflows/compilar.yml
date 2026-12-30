@@ -78,6 +78,7 @@ jobs:
           Get-Item "salida/${{ matrix.nombre }}-Setup.exe"
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: windows-${{ matrix.app }}
           path: salida/${{ matrix.nombre }}-Setup.exe
           if-no-files-found: error
@@ -142,6 +143,7 @@ jobs:
           zip -qry "$nombre.ipa" Payload
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: ios-${{ matrix.app }}
           path: "*.ipa"
           if-no-files-found: error
@@ -193,6 +195,7 @@ jobs:
         run: rm -f apps/recordatorios/android/firma.p12 apps/recordatorios/android/key.properties
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: android-recordatorios
           path: Recordatorios.apk
           if-no-files-found: error
@@ -239,6 +242,7 @@ jobs:
           pkill -x AppRun
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: linux-recordatorios
           path: Recordatorios-x86_64.AppImage
           if-no-files-found: error
