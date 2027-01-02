@@ -55,6 +55,11 @@ enum Almacen {
   }
 
   static var servidor: String? {
+    // El elegido en la app, que lo deja en la carpeta compartida (vacío: no hay servidor).
+    if let c = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: grupo),
+       let elegido = try? String(contentsOf: c.appendingPathComponent("servidor.txt"), encoding: .utf8) {
+      return elegido.isEmpty ? nil : elegido
+    }
     guard let s = Bundle.main.object(forInfoDictionaryKey: "AgendaServidor") as? String,
           s.hasPrefix("https://") else { return nil }
     return s
