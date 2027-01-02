@@ -97,21 +97,29 @@ class RepoNotas extends RepoBase {
         ..limit(limite))
       .get();
 
-  Stream<Map<String?, int>> contadores() {
-    final q = db.select(db.notes)..where((n) => n.deletedAt.isNull());
-    return q.watch().map((l) {
-      final m = <String?, int>{'__todas': 0, '__papelera': 0};
-      for (final n in l) {
-        if (n.trashedAt != null) {
-          m['__papelera'] = m['__papelera']! + 1;
-        } else {
-          m['__todas'] = m['__todas']! + 1;
-          if (n.folderId != null) m[n.folderId] = (m[n.folderId] ?? 0) + 1;
+  /// Cuántas notas hay en cada carpeta. Las cuenta SQLite: leerlas enteras, con sus imágenes,
+  /// en cada cambio ocupaba mucha memoria.
+  Stream<Map<String?, int>> contadores() => db
+          .customSelect(
+            'SELECT folder_id, trashed_at IS NOT NULL AS papelera, COUNT(*) AS n '
+            'FROM notes WHERE deleted_at IS NULL GROUP BY 1, 2',
+            readsFrom: {db.notes},
+          )
+          .watch()
+          .map((filas) {
+        final m = <String?, int>{'__todas': 0, '__papelera': 0};
+        for (final f in filas) {
+          final n = f.read<int>('n');
+          if (f.read<bool>('papelera')) {
+            m['__papelera'] = m['__papelera']! + n;
+          } else {
+            m['__todas'] = m['__todas']! + n;
+            final carpeta = f.read<String?>('folder_id');
+            if (carpeta != null) m[carpeta] = n;
+          }
         }
-      }
-      return m;
-    });
-  }
+        return m;
+      });
 
   Future<String> crearCarpeta(String nombre) async {
     final id = nuevoId();

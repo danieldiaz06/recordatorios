@@ -175,7 +175,12 @@ class Nucleo extends ChangeNotifier {
     await _reprogramarAvisos();
   }
 
+  bool _avisosRevisados = false;
+
   Future<void> _programarAvisos() async {
+    // Una app que no avisa solo quita, al abrirse, los avisos que dejara una versión anterior.
+    if (conAvisos.isEmpty && _avisosRevisados) return;
+    _avisosRevisados = true;
     try {
       // Todos juntos: sincronizar() cancela los pendientes y programa los más próximos.
       await avisos?.sincronizar([

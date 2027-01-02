@@ -9,6 +9,7 @@ export 'src/logica/festivos.dart';
 export 'src/logica/repeticion.dart';
 export 'src/logica/tiempo.dart';
 export 'src/nucleo.dart';
+export 'src/reposo.dart';
 export 'src/repos/repositorios.dart';
 export 'src/suscripciones.dart';
 export 'src/sync/esquema.dart';

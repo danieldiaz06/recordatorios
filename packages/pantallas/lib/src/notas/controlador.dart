@@ -17,7 +17,12 @@ final _reUrl = RegExp(r'https?://[^\s)\]]+');
 /// Controlador del cuerpo de una nota: guarda un [Documento] con formato y lo pinta sin
 /// símbolos de Markdown (como Apple Notas). Todo cambio que hace el teclado pasa por aquí.
 class ControladorNota extends TextEditingController {
-  ControladorNota();
+  ControladorNota({this.enLinea = false});
+
+  /// Una sola línea con formato, sin listas, títulos ni imágenes (las celdas de una tabla).
+  final bool enLinea;
+
+  Documento _leer(String md) => enLinea ? Documento.enLinea(md) : Documento.desdeMarkdown(md);
 
   Documento _doc = Documento.vacio;
   Documento get documento => _doc;
@@ -30,7 +35,7 @@ class ControladorNota extends TextEditingController {
   /// Si es false, los círculos de las tareas no se pueden marcar.
   bool editable = true;
 
-  String get markdown => _doc.aMarkdown();
+  String get markdown => enLinea ? _doc.aMarkdownEnLinea() : _doc.aMarkdown();
 
   /// La nota se ha cerrado (p. ej. mientras se preparaba una imagen pegada).
   bool cerrado = false;
@@ -42,7 +47,7 @@ class ControladorNota extends TextEditingController {
   }
 
   void cargarMarkdown(String md, {TextSelection? seleccion}) {
-    _doc = Documento.desdeMarkdown(md);
+    _doc = _leer(md);
     _pendiente = null;
     final sel = seleccion != null && seleccion.end <= _doc.texto.length
         ? seleccion
@@ -87,6 +92,7 @@ class ControladorNota extends TextEditingController {
 
   void _editar(int ini, int fin, String ins, TextEditingValue nuevo) {
     final d = _doc;
+    if (enLinea) ins = ins.replaceAll(RegExp(r'\s*\n\s*'), ' ');
     // Intro en un elemento de lista vacío: sale de la lista (o sube un nivel).
     if (ins == '\n' && ini == fin) {
       final l = d.lineaDe(ini);
@@ -110,6 +116,12 @@ class ControladorNota extends TextEditingController {
         }
         return;
       }
+      // Detrás de una tabla, primero se pone el cursor a su lado: no se pierde entera sin querer.
+      if (d.texto[ini] == '\n' && d.lineas[l].tipo == TipoLinea.tabla) {
+        _pendiente = null;
+        super.value = TextEditingValue(text: d.texto, selection: TextSelection.collapsed(offset: ini));
+        return;
+      }
       // Borrar justo detrás de una imagen o separador: se quita.
       if (d.texto[ini] == '\n' && d.lineas[l].tipo.esObjeto) {
         final (r, c) = d.quitarLinea(l);
@@ -119,11 +131,11 @@ class ControladorNota extends TextEditingController {
     }
 
     final estilo = _pendiente ?? d.estiloAlEscribir(ini);
-    final frag = ins.length > 1 && pareceMarkdown(ins) ? Documento.desdeMarkdown(ins) : Documento.plano(ins, estilo);
+    final frag = ins.length > 1 && pareceMarkdown(ins) ? _leer(ins) : Documento.plano(ins, estilo);
     var (r, c) = d.reemplazar(ini, fin, frag);
 
     // Al escribir "- ", "1. ", "[] "... al principio de una línea normal, se convierte en lista.
-    if (ins == ' ') {
+    if (ins == ' ' && !enLinea) {
       final l = r.lineaDe(c);
       if (r.lineas[l].tipo == TipoLinea.cuerpo) {
         final nueva = autoformato(r.texto.substring(r.inicioDeLinea(l), c));
@@ -295,7 +307,38 @@ class ControladorNota extends TextEditingController {
     _poner(r, selection);
   }
 
+  /// Pone una tabla vacía debajo del cursor y la devuelve.
+  Tabla insertarTabla() {
+    final t = Tabla.vacia();
+    insertarObjeto(Linea(TipoLinea.tabla, tabla: t));
+    return t;
+  }
+
+  /// Cambia [vieja] por [nueva]. Si la nota se ha vuelto a cargar mientras se editaba (cambio de
+  /// otro dispositivo), es la que esté en [linea]; si ya no hay ninguna, se pone de nuevo.
+  void cambiarTabla(Tabla vieja, Tabla nueva, int linea) {
+    if (cerrado) return;
+    var i = lineaDeTabla(vieja);
+    if (i < 0 && linea < _doc.lineas.length && _doc.lineas[linea].tipo == TipoLinea.tabla) i = linea;
+    if (i < 0) {
+      insertarObjeto(Linea(TipoLinea.tabla, tabla: nueva));
+    } else {
+      _poner(_doc.conTabla(i, nueva), selection, agrupar: true);
+    }
+  }
+
+  /// Línea en la que está [t], o -1.
+  int lineaDeTabla(Tabla t) => _doc.lineas.indexWhere((l) => identical(l.tabla, t));
+
+  void quitarTabla(Tabla t) {
+    final i = lineaDeTabla(t);
+    if (cerrado || i < 0) return;
+    final (r, c) = _doc.quitarLinea(i);
+    _poner(r, TextSelection.collapsed(offset: c));
+  }
+
   void insertarObjeto(Linea objeto) {
+    if (enLinea) return;
     final (r, c) = _doc.insertarObjeto(_sel.end, objeto);
     _poner(r, TextSelection.collapsed(offset: c));
   }
@@ -304,7 +347,7 @@ class ControladorNota extends TextEditingController {
   /// nada si mientras se averiguaba se ha seguido escribiendo en su línea o se ha borrado.
   void enlaceAImagen(int ini, String texto, String url) {
     final fin = ini + texto.length;
-    if (cerrado || fin > _doc.texto.length || _doc.texto.substring(ini, fin) != texto) return;
+    if (cerrado || enLinea || fin > _doc.texto.length || _doc.texto.substring(ini, fin) != texto) return;
     final l = _doc.lineaDe(ini);
     if (_doc.finDeLinea(l) != fin || _doc.lineas[l].tipo == TipoLinea.mono) return;
     // El cursor, si ya estaba más abajo, se queda donde estaba.
@@ -334,7 +377,7 @@ class ControladorNota extends TextEditingController {
   void pegar(String texto) {
     final s = _sel;
     final frag = pareceMarkdown(texto)
-        ? Documento.desdeMarkdown(texto)
+        ? _leer(texto)
         : Documento.plano(texto, _pendiente ?? _doc.estiloAlEscribir(s.start));
     final (r, c) = _doc.reemplazar(s.start, s.end, frag);
     _pendiente = null;
@@ -349,20 +392,30 @@ class ControladorNota extends TextEditingController {
     _poner(r, TextSelection.collapsed(offset: c));
   }
 
-  // ---------------- Tareas ----------------
+  // ---------------- Tareas y tablas ----------------
 
   final _clavesTareas = <int, GlobalKey>{};
 
   GlobalKey _claveTarea(int linea) => _clavesTareas[linea] ??= GlobalKey(debugLabel: 'tarea-$linea');
 
   /// Línea de la tarea cuyo círculo está en [posicion] (global), o null.
-  int? tareaEn(Offset posicion) {
-    for (final MapEntry(key: linea, value: clave) in _clavesTareas.entries) {
-      if (linea >= _doc.lineas.length || _doc.lineas[linea].tipo != TipoLinea.tarea) continue;
+  int? tareaEn(Offset posicion) => _lineaEn(posicion, _clavesTareas, TipoLinea.tarea, 6);
+
+  final _clavesTablas = <int, GlobalKey>{};
+
+  /// Tabla que está en [posicion] (global), o null.
+  Tabla? tablaEn(Offset posicion) {
+    final l = _lineaEn(posicion, _clavesTablas, TipoLinea.tabla, 0);
+    return l == null ? null : _doc.lineas[l].tabla;
+  }
+
+  int? _lineaEn(Offset posicion, Map<int, GlobalKey> claves, TipoLinea tipo, double margen) {
+    for (final MapEntry(key: linea, value: clave) in claves.entries) {
+      if (linea >= _doc.lineas.length || _doc.lineas[linea].tipo != tipo) continue;
       final box = clave.currentContext?.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
       final r = box.localToGlobal(Offset.zero) & box.size;
-      if (r.inflate(6).contains(posicion)) return linea;
+      if (r.inflate(margen).contains(posicion)) return linea;
     }
     return null;
   }
@@ -397,10 +450,10 @@ class ControladorNota extends TextEditingController {
       final l = d.lineas[i];
       final estilo = estiloDeLinea(l, base, p);
       if (l.tipo.esObjeto) {
-        hijos.add(_objeto(l, p));
+        hijos.add(l.tabla != null ? _tabla(l.tabla!, i, base, p) : _objeto(l, p));
       } else {
         if (l.tipo.conMarca) hijos.add(_marca(l, i, numeros[i], estilo, p));
-        final tramos = _tramos(d.inicioDeLinea(i) + d.marcaDe(i), d.finDeLinea(i), estilo, p, l.tipo == TipoLinea.mono);
+        final tramos = _tramos(d, d.inicioDeLinea(i) + d.marcaDe(i), d.finDeLinea(i), estilo, p, l.tipo == TipoLinea.mono);
         if (tramos.isNotEmpty) hijos.add(TextSpan(style: estilo, children: tramos));
       }
       if (i < d.lineas.length - 1) hijos.add(TextSpan(text: '\n', style: estilo));
@@ -433,10 +486,10 @@ class ControladorNota extends TextEditingController {
     return KeyEventResult.handled;
   }
 
-  List<InlineSpan> _tramos(int ini, int fin, TextStyle estiloLinea, Paleta p, bool mono) {
+  List<InlineSpan> _tramos(Documento d, int ini, int fin, TextStyle estiloLinea, Paleta p, bool mono) {
     final res = <InlineSpan>[];
     if (ini >= fin) return res;
-    final t = _doc.texto, e = _doc.estilos;
+    final t = d.texto, e = d.estilos;
     var a = ini;
     for (var i = ini + 1; i <= fin; i++) {
       if (i < fin && e[i] == e[a]) continue;
@@ -565,6 +618,56 @@ class ControladorNota extends TextEditingController {
         child: Align(
           alignment: Alignment.centerRight,
           child: Padding(padding: EdgeInsets.only(right: l.tipo == TipoLinea.tarea ? 2 : 8), child: hijo),
+        ),
+      ),
+    );
+  }
+
+  /// La tabla tal como se ve en la nota. Al tocarla, el editor la abre (con [tablaEn]).
+  InlineSpan _tabla(Tabla t, int linea, TextStyle base, Paleta p) {
+    final estilo = base.copyWith(fontSize: 15, height: 1.35);
+    TextAlign alinear(String a) => a.endsWith(':') ? (a.startsWith(':') ? TextAlign.center : TextAlign.right) : TextAlign.left;
+    return WidgetSpan(
+      alignment: PlaceholderAlignment.bottom,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Esp.x2),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: MouseRegion(
+            cursor: editable ? SystemMouseCursors.click : MouseCursor.defer,
+            child: Container(
+              key: _clavesTablas[linea] ??= GlobalKey(debugLabel: 'tabla-$linea'),
+              foregroundDecoration:
+                  BoxDecoration(borderRadius: BorderRadius.circular(radio), border: Border.all(color: p.linea)),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(radio),
+                child: Table(
+                  // Cada columna, según su contenido: ni estrechísima ni tan ancha que no quepa otra.
+                  defaultColumnWidth: const MaxColumnWidth(
+                      FixedColumnWidth(88), MinColumnWidth(IntrinsicColumnWidth(), FixedColumnWidth(260))),
+                  border: TableBorder(
+                      horizontalInside: BorderSide(color: p.linea), verticalInside: BorderSide(color: p.linea)),
+                  children: [
+                    for (final (f, fila) in t.documentos.indexed)
+                      TableRow(
+                        decoration: f == 0 ? BoxDecoration(color: p.lateral) : null,
+                        children: [
+                          for (final (c, d) in fila.indexed)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: Esp.x3, vertical: Esp.x2),
+                              child: Text.rich(
+                                TextSpan(children: _tramos(d, 0, d.texto.length, estilo, p, false)),
+                                textAlign: alinear(t.alineacion[c]),
+                                style: f == 0 ? estilo.copyWith(fontWeight: FontWeight.w600) : estilo,
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

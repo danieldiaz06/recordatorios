@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:datos/datos.dart';
 import 'package:diseno/diseno.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,7 @@ import 'documento.dart';
 import 'imagenes.dart';
 import 'imagenes_web.dart';
 import 'markdown.dart';
+import 'tabla.dart';
 
 const _retrasoGuardado = Duration(milliseconds: 600);
 
@@ -240,6 +242,10 @@ class EditorNotaState extends ConsumerState<EditorNota> {
         _cuerpo.insertarObjeto(const Linea(TipoLinea.separador));
       } else if (o.imagen) {
         _ponerImagenes(_tecladoEnPantalla ? SelectorImagenes.galeria : SelectorImagenes.archivos);
+      } else if (o.tabla) {
+        setState(() => _menu = null);
+        _ponerTabla();
+        return;
       } else if (o.nota) {
         _cuerpo.sustituirConEstilo(_cuerpo.selection.baseOffset, _cuerpo.selection.baseOffset, '[[', Estilo.nada);
       } else if (o.tipo != null && o.tipo != _cuerpo.lineaActual.tipo) {
@@ -295,7 +301,36 @@ class EditorNotaState extends ConsumerState<EditorNota> {
     if (linea != null) {
       HapticFeedback.selectionClick();
       _cuerpo.alternarTarea(linea);
+      return;
     }
+    final tabla = _cuerpo.tablaEn(e.position);
+    if (tabla != null) _abrirTabla(tabla);
+  }
+
+  /// Pone una tabla nueva y la abre para rellenarla.
+  Future<void> _ponerTabla() async {
+    if (!_cuerpo.selection.isValid) _cuerpo.selection = TextSelection.collapsed(offset: _cuerpo.text.length);
+    await _abrirTabla(_cuerpo.insertarTabla(), nueva: true);
+  }
+
+  /// Abre la tabla para editarla; cada cambio pasa enseguida a la nota.
+  Future<void> _abrirTabla(Tabla tabla, {bool nueva = false}) async {
+    var actual = tabla;
+    final linea = _cuerpo.lineaDeTabla(tabla);
+    final eliminar = await mostrarPanel<bool>(
+      context,
+      ancho: 760,
+      builder: (_) => PanelTabla(
+        tabla: tabla,
+        onCambio: (t) {
+          _cuerpo.cambiarTabla(actual, t, linea);
+          actual = t;
+        },
+      ),
+    );
+    if (!mounted) return;
+    // Una tabla nueva que se cierra sin escribir nada no se queda en la nota.
+    if ((eliminar ?? false) || (nueva && actual.estaVacia)) _cuerpo.quitarTabla(actual);
   }
 
   void _cerrarFormato() {
@@ -328,6 +363,7 @@ class EditorNotaState extends ConsumerState<EditorNota> {
       ],
       opcionMenu('archivos', LucideIcons.image, _tecladoEnPantalla ? 'Imagen de Archivos' : 'Imagen del equipo'),
       opcionMenu('imagen', LucideIcons.imagePlus, 'Imagen desde un enlace'),
+      opcionMenu('tabla', LucideIcons.table, 'Tabla'),
       opcionMenu('web', LucideIcons.link, 'Enlace web'),
       opcionMenu('nota', LucideIcons.link2, 'Enlace a otra nota'),
       opcionMenu('separador', LucideIcons.minus, 'Separador'),
@@ -347,6 +383,8 @@ class EditorNotaState extends ConsumerState<EditorNota> {
         final imagen = await ImagenesWeb.imagenDe(url.contains('://') ? url : 'https://$url');
         if (!mounted) return;
         _conCursor(() => _cuerpo.insertarObjeto(Linea(TipoLinea.imagen, url: direccionMarkdown(imagen))));
+      case 'tabla':
+        await _ponerTabla();
       case 'web':
         await _insertarEnlace(sel);
       case 'nota':
@@ -534,6 +572,7 @@ class EditorNotaState extends ConsumerState<EditorNota> {
             onColores: _alternarColores,
             onAccion: _conCursor,
             onAdjuntar: _adjuntar,
+            onTabla: _ponerTabla,
           ),
         ),
       if (!widget.enPapelera && !compacta && _colores)
@@ -594,7 +633,7 @@ class EditorNotaState extends ConsumerState<EditorNota> {
                         const SizedBox(height: Esp.x2),
                         Listener(
                           onPointerDown: (e) {
-                            _abajoEn = e.position;
+                            _abajoEn = e.buttons == kPrimaryButton ? e.position : null;
                             _abajoCuando = DateTime.now();
                           },
                           onPointerUp: _alLevantar,
@@ -667,6 +706,7 @@ class EditorNotaState extends ConsumerState<EditorNota> {
                   onColores: _alternarColores,
                   onAccion: _conCursor,
                   onAdjuntar: _adjuntar,
+                  onTabla: _ponerTabla,
                   onNueva: widget.onNueva,
                 ),
               ),
@@ -855,6 +895,7 @@ class _BarraFlotante extends StatelessWidget {
     required this.onColores,
     required this.onAccion,
     required this.onAdjuntar,
+    required this.onTabla,
     required this.onNueva,
   });
 
@@ -865,6 +906,7 @@ class _BarraFlotante extends StatelessWidget {
   final VoidCallback onColores;
   final void Function(VoidCallback) onAccion;
   final void Function(Offset) onAdjuntar;
+  final VoidCallback onTabla;
   final VoidCallback? onNueva;
 
   @override
@@ -940,6 +982,7 @@ class _BarraFlotante extends StatelessWidget {
           letra(Formato.subrayado, LucideIcons.underline, 'Subrayado'),
           letra(Formato.tachado, LucideIcons.strikethrough, 'Tachado'),
           letra(Formato.resaltado, LucideIcons.highlighter, 'Resaltar'),
+          boton(const ValueKey('barra-tabla'), LucideIcons.table, 'Tabla', onTabla),
           adjuntar,
           linea('barra-lista', TipoLinea.vineta, LucideIcons.list, 'Lista'),
           linea('barra-numerada', TipoLinea.numerada, LucideIcons.listOrdered, 'Lista numerada'),
@@ -963,6 +1006,7 @@ class _BarraFormato extends StatelessWidget {
     required this.onColores,
     required this.onAccion,
     required this.onAdjuntar,
+    required this.onTabla,
   });
 
   final ControladorNota controlador;
@@ -972,6 +1016,7 @@ class _BarraFormato extends StatelessWidget {
   final VoidCallback onColores;
   final void Function(VoidCallback) onAccion;
   final void Function(Offset) onAdjuntar;
+  final VoidCallback onTabla;
 
   @override
   Widget build(BuildContext context) {
@@ -1034,6 +1079,15 @@ class _BarraFormato extends StatelessWidget {
               b(LucideIcons.indentIncrease, 'Más sangría (Tab)', () => c.sangrar(1)),
               b(LucideIcons.textQuote, 'Cita', () => c.ponerTipo(TipoLinea.cita), activo: tipo == TipoLinea.cita),
               separador(),
+              ExcludeFocus(
+                child: IconButton(
+                  key: const ValueKey('barra-tabla'),
+                  icon: const Icon(LucideIcons.table, size: 19),
+                  tooltip: 'Tabla',
+                  color: p.secundario,
+                  onPressed: onTabla,
+                ),
+              ),
               Builder(
                 builder: (context) => b(LucideIcons.paperclip, 'Adjuntar', () {
                   final box = context.findRenderObject() as RenderBox?;

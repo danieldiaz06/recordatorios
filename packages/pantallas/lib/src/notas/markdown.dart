@@ -19,12 +19,16 @@ List<String> direccionesWeb(String md) {
   return {for (final m in _reUrl.allMatches(md)) m.group(0)!}.where((u) => !imgs.contains(u)).toList();
 }
 
-/// Texto plano para la vista previa en la lista.
+final _reImagenPegada = RegExp(r'!\[[^\]\n]*\]\(data:image/[^)\n]*\)');
+
+/// Texto plano para la vista previa en la lista. Solo lee el principio de la nota, sin imágenes.
 String vistaPrevia(String md, {int max = 140}) {
+  if (md.contains('](data:image/')) md = md.replaceAll(_reImagenPegada, '');
+  if (md.length > 4000) md = md.substring(0, 4000);
   final d = Documento.desdeMarkdown(md);
   final partes = <String>[];
   for (var i = 0; i < d.lineas.length; i++) {
-    final t = d.contenidoDe(i).trim();
+    final t = d.lineas[i].tabla?.textoPlano ?? d.contenidoDe(i).trim();
     if (t.isNotEmpty) partes.add(t);
     if (partes.join(' ').length > max) break;
   }
@@ -34,7 +38,7 @@ String vistaPrevia(String md, {int max = 140}) {
 
 /// Opciones del menú "/" (en el ordenador, para no tener que ir al panel de formato).
 class OpcionBloque {
-  const OpcionBloque(this.nombre, this.icono, {this.tipo, this.separador = false, this.nota = false, this.imagen = false});
+  const OpcionBloque(this.nombre, this.icono, {this.tipo, this.separador = false, this.nota = false, this.imagen = false, this.tabla = false});
   final String nombre;
   final IconData icono;
 
@@ -47,6 +51,9 @@ class OpcionBloque {
 
   /// Elige imágenes del equipo.
   final bool imagen;
+
+  /// Pone una tabla y la abre para rellenarla.
+  final bool tabla;
 }
 
 const opcionesBloque = <OpcionBloque>[
@@ -60,6 +67,7 @@ const opcionesBloque = <OpcionBloque>[
   OpcionBloque('Cita', LucideIcons.textQuote, tipo: TipoLinea.cita),
   OpcionBloque('Monoespaciado', LucideIcons.code, tipo: TipoLinea.mono),
   OpcionBloque('Imagen', LucideIcons.image, imagen: true),
+  OpcionBloque('Tabla', LucideIcons.table, tabla: true),
   OpcionBloque('Separador', LucideIcons.minus, separador: true),
   OpcionBloque('Enlace a nota', LucideIcons.link2, nota: true),
 ];

@@ -11,21 +11,104 @@ import 'dart:math' as math;
 /// Carácter que ocupa el sitio de una viñeta, casilla, imagen... (se dibuja con un widget).
 const marca = '￼';
 
-enum TipoLinea { cuerpo, titulo, encabezado, subtitulo, mono, vineta, numerada, tarea, cita, separador, imagen }
+enum TipoLinea { cuerpo, titulo, encabezado, subtitulo, mono, vineta, numerada, tarea, cita, separador, imagen, tabla }
 
 extension TipoLineaX on TipoLinea {
   /// Líneas que empiezan por una marca dibujada (viñeta, número, círculo, barra de cita).
   bool get conMarca =>
       this == TipoLinea.vineta || this == TipoLinea.numerada || this == TipoLinea.tarea || this == TipoLinea.cita;
 
-  /// Líneas que son solo un objeto (imagen o separador).
-  bool get esObjeto => this == TipoLinea.separador || this == TipoLinea.imagen;
+  /// Líneas que son solo un objeto (imagen, separador o tabla).
+  bool get esObjeto => this == TipoLinea.separador || this == TipoLinea.imagen || this == TipoLinea.tabla;
 
   bool get esLista => this == TipoLinea.vineta || this == TipoLinea.numerada || this == TipoLinea.tarea;
 }
 
+/// Tabla de una nota. La primera fila es la cabecera; cada celda es Markdown de una sola línea.
+class Tabla {
+  Tabla(List<List<String>> filas, [List<String> alineacion = const []])
+      : this._(filas, alineacion, filas.fold(1, (n, f) => math.max(n, f.length)));
+
+  /// Todas las filas quedan con las mismas celdas.
+  Tabla._(List<List<String>> filas, List<String> alineacion, this.columnas)
+      : filas = [
+          for (final f in filas) [...f, for (var i = f.length; i < columnas; i++) ''],
+        ],
+        alineacion = [for (var i = 0; i < columnas; i++) i < alineacion.length ? alineacion[i] : '---'];
+
+  factory Tabla.vacia({int filas = 3, int columnas = 2}) => Tabla([
+        for (var i = 0; i < filas; i++) List.filled(columnas, ''),
+      ]);
+
+  final int columnas;
+  final List<List<String>> filas;
+
+  /// Por columna, como en Markdown: `---`, `:---`, `:---:` o `---:`.
+  final List<String> alineacion;
+
+  bool get estaVacia => filas.every((f) => f.every((c) => c.trim().isEmpty));
+
+  /// Celdas ya leídas, para pintarlas.
+  late final List<List<Documento>> documentos = [
+    for (final f in filas) [for (final c in f) Documento.enLinea(c)],
+  ];
+
+  /// Texto sin formato, celda a celda.
+  String get textoPlano => [
+        for (final f in documentos)
+          for (final d in f)
+            if (d.texto.trim().isNotEmpty) d.texto.trim(),
+      ].join(' ');
+
+  static final _reBarra = RegExp(r'(?<!\\)\|');
+  static final _reGuiones = RegExp(r'^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$');
+
+  /// Si es la línea de guiones que va debajo de la cabecera.
+  static bool esSeparacion(String l) => l.contains('|') && _reGuiones.hasMatch(l);
+
+  static List<String> _celdas(String l) {
+    final partes = l.trim().split(_reBarra);
+    if (partes.length > 1 && partes.first.trim().isEmpty) partes.removeAt(0);
+    if (partes.length > 1 && partes.last.trim().isEmpty) partes.removeLast();
+    return [for (final c in partes) c.trim().replaceAll(r'\|', '|')];
+  }
+
+  /// Si en la línea [n] empieza una tabla, la devuelve con el número de la línea siguiente a ella.
+  static (Tabla, int)? leer(List<String> ls, int n) {
+    if (n + 1 >= ls.length || !ls[n].contains('|') || !esSeparacion(ls[n + 1])) return null;
+    final cabecera = _celdas(ls[n]), guiones = _celdas(ls[n + 1]);
+    if (cabecera.length != guiones.length) return null;
+    final conBarra = ls[n].trimLeft().startsWith('|');
+    final filas = [cabecera];
+    var i = n + 2;
+    while (i < ls.length &&
+        (conBarra ? ls[i].trimLeft().startsWith('|') : ls[i].contains('|')) &&
+        !(i + 1 < ls.length && esSeparacion(ls[i + 1]))) {
+      filas.add(_celdas(ls[i]));
+      i++;
+    }
+    return (Tabla(filas, guiones), i);
+  }
+
+  String aMarkdown() {
+    String fila(Iterable<String> f) => '| ${f.join(' | ')} |';
+    String celda(String c) => c.replaceAll('\n', ' ').replaceAll('|', r'\|');
+    return [
+      fila(filas.first.map(celda)),
+      fila(alineacion),
+      for (final f in filas.skip(1)) fila(f.map(celda)),
+    ].join('\n');
+  }
+
+  @override
+  bool operator ==(Object other) => other is Tabla && other.aMarkdown() == aMarkdown();
+
+  @override
+  int get hashCode => aMarkdown().hashCode;
+}
+
 class Linea {
-  const Linea(this.tipo, {this.sangria = 0, this.hecha = false, this.url = '', this.alt = ''});
+  const Linea(this.tipo, {this.sangria = 0, this.hecha = false, this.url = '', this.alt = '', this.tabla});
 
   static const cuerpo = Linea(TipoLinea.cuerpo);
 
@@ -35,8 +118,11 @@ class Linea {
   final String url;
   final String alt;
 
+  /// Contenido, si la línea es una tabla.
+  final Tabla? tabla;
+
   Linea copyWith({TipoLinea? tipo, int? sangria, bool? hecha}) =>
-      Linea(tipo ?? this.tipo, sangria: sangria ?? this.sangria, hecha: hecha ?? this.hecha, url: url, alt: alt);
+      Linea(tipo ?? this.tipo, sangria: sangria ?? this.sangria, hecha: hecha ?? this.hecha, url: url, alt: alt, tabla: tabla);
 
   /// Tipo de la línea que se crea al pulsar Intro al final de esta.
   Linea get siguiente => switch (tipo) {
@@ -52,10 +138,11 @@ class Linea {
       other.sangria == sangria &&
       other.hecha == hecha &&
       other.url == url &&
-      other.alt == alt;
+      other.alt == alt &&
+      other.tabla == tabla;
 
   @override
-  int get hashCode => Object.hash(tipo, sangria, hecha, url, alt);
+  int get hashCode => Object.hash(tipo, sangria, hecha, url, alt, tabla);
 
   @override
   String toString() => 'Linea($tipo, $sangria${hecha ? ', hecha' : ''})';
@@ -208,6 +295,12 @@ class Documento {
     return Documento._(s, List.filled(s.length, estilo), List.filled('\n'.allMatches(s).length + 1, Linea.cuerpo));
   }
 
+  /// Markdown de una sola línea y sin tipo (una celda de una tabla): «- » o «# » son texto.
+  factory Documento.enLinea(String md) {
+    final (t, e) = _enLinea(md.replaceAll(marca, '').replaceAll(RegExp(r'\s*\n\s*'), ' '));
+    return Documento._(t, e, const [Linea.cuerpo]);
+  }
+
   static Documento _deFilas(List<_Fila> filas) {
     final b = StringBuffer();
     final estilos = <Estilo>[];
@@ -349,6 +442,12 @@ class Documento {
     final sufijo = fb.texto.substring(math.min(cb, fb.texto.length)),
         sufijoE = fb.estilos.sublist(math.min(cb, fb.estilos.length));
     final frag = nuevo._filas();
+    // Una tabla o imagen pegada detrás de un texto (o de otro objeto) va en su propia línea.
+    if (frag.first.explicita &&
+        frag.first.linea.tipo.esObjeto &&
+        (prefijo.isNotEmpty || (fa.linea.tipo.esObjeto && ini > _inicios[la]))) {
+      frag.insert(0, _Fila(Linea.cuerpo, '', []));
+    }
     var lineaA = borraMarca ? Linea.cuerpo : fa.linea;
 
     final nuevas = <_Fila>[];
@@ -465,7 +564,11 @@ class Documento {
     return (doc, doc._offsetDe(l, doc.contenidoDe(l).length));
   }
 
-  /// Inserta líneas-objeto (imagen o separador) debajo de la línea de [offset].
+  /// Cambia la tabla de la línea [i].
+  Documento conTabla(int i, Tabla tabla) =>
+      Documento._(texto, estilos, [...lineas]..[i] = Linea(TipoLinea.tabla, tabla: tabla));
+
+  /// Inserta líneas-objeto (imagen, separador o tabla) debajo de la línea de [offset].
   (Documento, int) insertarObjeto(int offset, Linea objeto) {
     final filas = _filas();
     final l = lineaDe(offset);
@@ -520,7 +623,9 @@ class Documento {
   factory Documento.desdeMarkdown(String md) {
     final filas = <_Fila>[];
     var enCodigo = false;
-    for (final l in md.replaceAll('\r\n', '\n').replaceAll(marca, '').split('\n')) {
+    final ls = md.replaceAll('\r\n', '\n').replaceAll(marca, '').split('\n');
+    for (var n = 0; n < ls.length; n++) {
+      final l = ls[n];
       if (l.trimLeft().startsWith('```')) {
         if (!enCodigo) {
           enCodigo = true;
@@ -536,6 +641,14 @@ class Documento {
       _Fila fila(Linea linea, String resto, {bool explicita = true}) {
         final (t, e) = _enLinea(resto);
         return _Fila(linea, t, e, explicita: explicita);
+      }
+
+      if (!_reTitulo.hasMatch(l) && !_reVineta.hasMatch(l) && !_reNumerada.hasMatch(l) && !_reCita.hasMatch(l)) {
+        if (Tabla.leer(ls, n) case (final tabla, final sigue)) {
+          filas.add(_Fila(Linea(TipoLinea.tabla, tabla: tabla), '', [], explicita: true));
+          n = sigue - 1;
+          continue;
+        }
       }
 
       Match? m;
@@ -595,11 +708,29 @@ class Documento {
         TipoLinea.cita => '> $contenido',
         TipoLinea.separador => '---',
         TipoLinea.imagen => '![${l.alt}](${l.url})',
-        _ => _escaparInicio(contenido),
+        TipoLinea.tabla => l.tabla!.aMarkdown(),
+        _ => _escaparTabla(_escaparInicio(contenido), i > 0 ? filas[i - 1] : null),
       });
       i++;
     }
     return out.join('\n');
+  }
+
+  /// Markdown de una celda (un documento de una sola línea).
+  String aMarkdownEnLinea() {
+    final s = _mdEnLinea(texto, estilos).trim();
+    // Una celda de solo guiones se confundiría con la línea de debajo de la cabecera.
+    return RegExp(r'^:?-+:?$').hasMatch(s) ? s.replaceFirst('-', r'\-') : s;
+  }
+
+  /// Un párrafo que se leería como parte de una tabla se escapa para que siga siendo texto.
+  static String _escaparTabla(String s, _Fila? anterior) {
+    if (anterior == null) return s;
+    if (anterior.linea.tipo == TipoLinea.tabla && s.trimLeft().startsWith('|')) return s.replaceFirst('|', r'\|');
+    if (anterior.linea.tipo == TipoLinea.cuerpo && anterior.texto.contains('|') && Tabla.esSeparacion(s)) {
+      return s.replaceFirst('-', r'\-');
+    }
+    return s;
   }
 
   /// Un párrafo que empieza como una lista o un título se escapa para que siga siendo texto.

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../actualizador.dart';
 import '../nucleo.dart';
+import '../reposo.dart';
 import '../sync/esquema.dart';
 import 'pie_sesion.dart';
 
@@ -25,6 +26,7 @@ Future<void> lanzarApp({
   Config.vueltaIos = 'com.misapps.$nombre://login-callback';
   final nucleo = await Nucleo.abrir(nombre: nombre, tablas: tablas, conAvisos: conAvisos);
   _cerrarDeVerdad(nucleo, segundoPlano: segundoPlano);
+  Reposo(nucleo); // vive lo que la app
   final tema = await TemaElegido.leer();
   final calendarios = await PrefsCalendarios.leer();
   runApp(ProviderScope(

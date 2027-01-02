@@ -47,7 +47,18 @@ class MotorSync {
       if (tablas.any((e) => e.nombre == t)) programar(const Duration(milliseconds: 300));
     });
     _temporizador ??= Timer.periodic(periodo, (_) => sincronizar());
+    _periodo = periodo;
     sincronizar();
+  }
+
+  Duration? _periodo;
+
+  /// Cambia cada cuánto se sincroniza, si ya está en marcha.
+  void cambiarPeriodo(Duration periodo) {
+    if (_temporizador == null || periodo == _periodo) return;
+    _periodo = periodo;
+    _temporizador!.cancel();
+    _temporizador = Timer.periodic(periodo, (_) => sincronizar());
   }
 
   /// Sincroniza tras un breve retardo (agrupa ediciones seguidas).
